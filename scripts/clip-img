@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# clip-img: Save Windows clipboard image to WSL2 and print the path
+#
+# Usage:
+#   clip-img              # saves to /tmp/clip_TIMESTAMP.png
+#   clip-img ~/shots/     # saves to specified directory
+#   clip-img output.png   # saves with specific filename
+#
+# Inspired by: openai/codex PR #5644
+
+set -euo pipefail
+
+PS_SCRIPT='[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$img = Get-Clipboard -Format Image
+if ($img -ne $null) {
+    $p = [System.IO.Path]::GetTempFileName()
+    $p = [System.IO.Path]::ChangeExtension($p, "png")
+    $img.Save($p, [System.Drawing.Imaging.ImageFormat]::Png)
+    Write-Output $p
+} else { exit 1 }'
+
+WIN_PATH=$(powershell.exe -NoProfile -Command "$PS_SCRIPT" 2>/dev/null | tr -d '\r')
+
+if [ -z "$WIN_PATH" ]; then
+    echo "No image in clipboard. Use Win+Shift+S to capture first." >&2
+    exit 1
+fi
+
+WSL_PATH=$(wslpath "$WIN_PATH")
+
+# Relocate if user specified a destination
+if [ $# -ge 1 ]; then
+    if [ -d "$1" ]; then
+        DEST="$1/clip_$(date +%Y%m%d_%H%M%S).png"
+    else
+        DEST="$1"
+        mkdir -p "$(dirname "$DEST")"
+    fi
+    mv "$WSL_PATH" "$DEST"
+    WSL_PATH="$DEST"
+fi
+
+echo "$WSL_PATH"
